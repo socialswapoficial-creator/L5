@@ -51,9 +51,12 @@ modules.innerHTML = `
 <form class="editor" id="content">
 <h2 id="content-title">Adicionar foto</h2>
 <div id="match-fields">
+<label>Categoria<select name="matchCategory"></select></label>
+<label id="new-match-category" hidden>Novo Sub<input name="matchNewCategory" placeholder="Ex.: Sub-20" maxlength="20"></label>
 <label>Adversário<input name="opponent" maxlength="80"></label>
 <label>Data do jogo<input name="matchDay" type="date"></label>
 <label>Horário<input name="matchTime" type="time"></label>
+<label>Endereço<input name="matchAddress" maxlength="160" placeholder="Local da partida"></label>
 <label>Placar (opcional)<input name="score" maxlength="20"></label>
 </div>
 <label><span id="content-file-label">Foto (até 1 MB)</span><input name="file" type="file"></label>
@@ -358,11 +361,30 @@ function setContentEditing(item, creating = false) {
   content.elements.matchDay.value = day;
   content.elements.matchTime.value = time.slice(0, 5);
   content.elements.score.value = item?.score || '';
+  content.elements.matchAddress.value = item?.address || '';
+  if (kind === 'match') fillMatchCategories(item ? groupName : '');
   cancelContentEdit.hidden = !matchFormOpen;
   if (kind === 'match') content.hidden = !matchFormOpen;
   document.querySelector('#content-title').textContent =
     (item ? 'Editar ' : 'Adicionar ') + areaLabels[kind];
 }
+function syncMatchCategory() {
+  const newCategory = kind === 'match' && content.elements.matchCategory.value === '__new__';
+  document.querySelector('#new-match-category').hidden = !newCategory;
+  content.elements.matchNewCategory.disabled = !newCategory;
+  content.elements.matchNewCategory.required = newCategory;
+}
+
+function fillMatchCategories(value) {
+  const select = content.elements.matchCategory;
+  select.replaceChildren(new Option('Escolha uma categoria', ''));
+  const names = new Set(Object.values(snapshot?.content || {}).flatMap(groups => groups.map(group => group.name)));
+  names.forEach(name => select.add(new Option(name, name)));
+  select.add(new Option('Adicionar novo Sub…', '__new__'));
+  select.value = value;
+  syncMatchCategory();
+}
+
 function renderSiteEditor() {
   if (!snapshot) return;
   const groups = snapshot.content[kind];
@@ -383,20 +405,23 @@ function renderSiteEditor() {
   const group = activeGroup();
   const list = document.querySelector('#content-list');
   list.replaceChildren();
-  removeCategory.hidden = !group;
-  list.classList.toggle('match-previews', kind === 'match');
-  createMatch.hidden = kind !== 'match' || !group;
-  content.hidden = !group || (kind === 'match' && !matchFormOpen);
-  if (!group) {
+  const match = kind === 'match';
+  categoryForm.hidden = match;
+  groupButtons.hidden = match;
+  removeCategory.hidden = match || !group;
+  list.classList.toggle('match-previews', match);
+  createMatch.hidden = !match;
+  content.hidden = match ? !matchFormOpen : !group;
+  if (!group && !match) {
     listItem(list, 'Adicione uma categoria para começar.');
     return;
   }
-  const match = kind === 'match';
   const video = kind === 'training';
   document.querySelector('#match-fields').hidden = !match;
   content.elements.opponent.required = match;
-  content.elements.matchDay.disabled = !match;
-  content.elements.matchTime.disabled = !match;
+  for (const name of ['matchDay', 'matchTime', 'matchAddress', 'matchCategory']) content.elements[name].disabled = !match;
+  content.elements.matchCategory.required = match;
+  syncMatchCategory();
   content.elements.file.required = !match;
   content.elements.file.accept = video ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp';
   document.querySelector('#content-file-label').textContent = video ? 'Vídeo MP4 ou WebM (até 50 MB, sem limite de duração)' :
@@ -575,31 +600,54 @@ removeCategory.addEventListener('click', () => {
 });
 createMatch.addEventListener('click', () => {
   setContentEditing(undefined, true);
-  content.elements.opponent.focus();
+  content.elements.matchCategory.focus();
 });
+content.elements.matchCategory.addEventListener('change', syncMatchCategory);
 cancelContentEdit.addEventListener('click', () => setContentEditing());
 content.addEventListener('submit', event => {
   event.preventDefault();
-  if (!activeGroup()) return;
+  if (kind !== 'match' && !activeGroup()) return;
   const file = content.elements.file.files[0];
   const fields = Object.fromEntries(new FormData(content));
   changeContent(async (data, remember) => {
-    const group = data[kind].find(entry => entry.name === groupName);
-    const old = group.items.find(item => item.id === editingMatch);
+    const sourceGroup = data[kind].find(entry => entry.name === groupName);
+    const old = sourceGroup?.items.find(item => item.id === editingMatch);
+    let group = sourceGroup;
+    if (kind === 'match') {
+      let name = fields.matchCategory;
+      if (name === '__new__') {
+        const sub = fields.matchNewCategory.trim().match(/^(?:sub[\s-]*)?(\d{1,2})$/i);
+        if (!sub || Number(sub[1]) < 1) throw new Error('Informe um Sub válido, como Sub-20.');
+        name = 'Sub-' + Number(sub[1]);
+      }
+      if (!name) throw new Error('Escolha ou adicione uma categoria.');
+      group = data.match.find(entry => entry.name.toLowerCase() === name.toLowerCase());
+      if (!group) {
+        group = { name, items: [] };
+        data.match.push(group);
+      }
+    }
     const url = file ? await uploadSiteFile(file, remember) : old?.url;
     const item = { id: old?.id || crypto.randomUUID(), url };
     if (kind === 'match') {
       item.title = fields.opponent.trim();
       if (!item.title) throw new Error('Informe o adversário.');
       Object.assign(item, old && !old.date && !fields.matchDay && !fields.matchTime ?
-        { date: '', note: old.note } : gameDate(fields.matchDay, fields.matchTime));
+        { date: '', note: old.dateNote ?? old.note } : gameDate(fields.matchDay, fields.matchTime));
+      item.address = fields.matchAddress.trim();
+      item.dateNote = item.note;
+      item.note = [item.dateNote, item.address].filter(Boolean).join(' · ');
       item.score = fields.score.trim();
       item.state = item.score ? 'Já realizado' : item.date ? 'Agendado' : 'A confirmar';
     } else {
       item.title = kind === 'player' ? 'Foto ' + (group.items.length + 1) : 'Treino ' + group.name;
     }
-    if (old) group.items[group.items.indexOf(old)] = item;
-    else group.items.push(item);
+    if (old && sourceGroup === group) {
+      group.items[group.items.indexOf(old)] = item;
+    } else {
+      if (old) sourceGroup.items = sourceGroup.items.filter(entry => entry.id !== old.id);
+      group.items.push(item);
+    }
   });
 });
 window.addEventListener('l5-admin-ready', () => {
