@@ -25,3 +25,60 @@ nav a:not([aria-current]):hover{background:#ffffff22}
 .crm-actions a, .table-scroll td a { text-decoration: underline; }
 .crm-actions button { padding: 8px 12px; color: white; background: var(--red); border: 0; border-radius: 7px; }
 dialog { max-height: 85vh; }
+
+
+#content-tabs, #content-category, #content-groups { margin-bottom: 12px; }
+#create-match { background: var(--red); color: white; font-weight: 750; margin-inline-start: 8px; }
+#content { margin-top: 12px; }
+.records.match-previews {
+  grid-auto-flow: column;
+  grid-auto-columns: min(320px, 82%);
+  grid-template-columns: none;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 6px 4px 14px;
+}
+.match-previews li {
+  display: grid;
+  align-content: start;
+  justify-content: stretch;
+  padding: 9px;
+  gap: 8px;
+  scroll-snap-align: start;
+}
+.match-previews li > button:last-child { grid-row: 1; justify-self: end; }
+.records button.match-preview {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #fff5f5;
+  color: #20191b;
+  text-align: left;
+}
+.match-preview-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 20px 12px;
+  background: #fff;
+}
+.match-preview-badges strong { color: var(--red); }
+.match-previews .match-preview-badges img, .match-preview-opponent {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  object-fit: contain;
+}
+.match-preview-opponent {
+  display: grid;
+  place-items: center;
+  background: #f6e9eb;
+  color: #861123;
+}
+.match-preview-body { display: grid; gap: 5px; padding: 16px; }
+.match-preview-body span { color: var(--muted); font-weight: 400; }
+.match-preview-body b { color: var(--red); font-size: .82rem; }
