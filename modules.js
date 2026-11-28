@@ -672,7 +672,11 @@ metaTestButton.addEventListener('click', async () => {
     if (error) {
       const response = error.context;
       if (response?.status === 503) {
-        throw new Error('Complete a configuração de teste da Meta no Supabase.');
+        const details = await response.json().catch(() => null);
+        if (details?.invalid?.length) {
+          throw new Error('Corrija ou adicione no Supabase: ' + details.invalid.join(', '));
+        }
+        throw new Error('Serviço temporariamente indisponível. Tente novamente.');
       }
       throw new Error('O teste falhou. Confira a sessão do painel, o token e o destinatário cadastrado na Meta.');
     }
