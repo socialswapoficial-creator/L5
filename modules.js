@@ -8,8 +8,8 @@ modules.innerHTML = `
 <label>Responsável<input name="guardian" required maxlength="100"></label>
 <label>WhatsApp<input name="phone" type="tel" required maxlength="20"></label>
 <label>Categoria<input name="category" placeholder="Ex.: Sub-15" required maxlength="30"></label>
-<label>Situação<select name="status"><option>Ativa</option><option>Pausada</option><option>Encerrada</option></select></label>
-<button>Salvar matrícula</button><button type="button" id="cancel-edit" hidden>Cancelar edição</button><p role="status"></p>
+<label>Situação<select name="status"><option value="active">Ativa</option><option value="paused">Pausada</option><option value="closed">Encerrada</option></select></label>
+<label>Último pagamento<input name="paid" type="date"></label><label>Próximo vencimento<input name="due" type="date" required></label><button>Salvar matrícula</button><button type="button" id="cancel-edit" hidden>Cancelar edição</button><p role="status"></p>
 </form>
 <ul id="enrollment-list" class="records"></ul>
 </div>
@@ -91,7 +91,8 @@ const enrollment = document.querySelector('#enrollment');
 const enrollmentList = document.querySelector('#enrollment-list');
 const enrollmentHeading = document.querySelector('#enrollment-heading');
 const cancelEdit = document.querySelector('#cancel-edit');
-let enrollments = read('enrollments', []);
+let enrollments = [];
+const enrollmentStatuses = { active: 'Ativa', paused: 'Pausada', closed: 'Encerrada' };
 let editing = null;
 
 function finishEditing() {
@@ -104,7 +105,7 @@ function finishEditing() {
 function renderEnrollments() {
   enrollmentList.replaceChildren();
   enrollments.forEach(entry => {
-    const row = listItem(enrollmentList, [entry.student, entry.category, entry.status, entry.guardian, entry.phone].join(' · '));
+    const row = listItem(enrollmentList, [entry.student, entry.category, enrollmentStatuses[entry.status], entry.guardian, entry.phone, entry.paid && 'Pago em ' + formatDate(entry.paid), entry.due && 'Vence em ' + formatDate(entry.due)].filter(Boolean).join(' · '));
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.textContent = 'Editar';
@@ -124,20 +125,55 @@ function renderEnrollments() {
   if (!enrollments.length) listItem(enrollmentList, 'Nenhuma matrícula cadastrada.');
 }
 
-cancelEdit.addEventListener('click', finishEditing);
-enrollment.addEventListener('submit', event => {
-  event.preventDefault();
-  const values = Object.fromEntries([...new FormData(enrollment)].map(([key, value]) => [key, value.trim()]));
-  if (Object.values(values).some(value => !value)) {
-    enrollment.querySelector('[role=status]').textContent = 'Preencha todos os campos.';
+function formatDate(value) {
+  return value.split('-').reverse().join('/');
+}
+
+async function refreshEnrollments() {
+  const { data, error } = await db.from('l5_enrollments').select('*').order('created_at', { ascending: false });
+  if (error) {
+    enrollment.querySelector('[role=status]').textContent = 'Não foi possível carregar as matrículas.';
     return;
   }
-  const entry = { ...values, id: editing ?? crypto.randomUUID() };
-  const next = editing ? enrollments.map(item => item.id === editing ? entry : item) : [...enrollments, entry];
-  if (!save('enrollments', next, enrollment)) return;
-  enrollments = next;
-  finishEditing();
+  enrollments = data.map(item => ({
+    id: item.id, student: item.student_name, guardian: item.guardian_name,
+    phone: item.guardian_phone, category: item.category, status: item.status,
+    paid: item.last_paid_on || '', due: item.next_due_on || '',
+  }));
   renderEnrollments();
+}
+window.addEventListener('l5-admin-ready', refreshEnrollments);
+cancelEdit.addEventListener('click', finishEditing);
+enrollment.addEventListener('submit', async event => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(enrollment));
+  const number = phoneNumber(values.phone);
+  const status = enrollment.querySelector('[role=status]');
+  if (!number || !values.student.trim() || !values.guardian.trim() || !values.category.trim()) {
+    status.textContent = 'Confira os nomes, a categoria e o telefone com DDD.';
+    return;
+  }
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Fortaleza' });
+  if (values.paid && (values.paid > today || values.due < values.paid)) {
+    status.textContent = 'Confira a data do pagamento e do próximo vencimento.';
+    return;
+  }
+  const data = {
+    student_name: values.student.trim(), guardian_name: values.guardian.trim(), guardian_phone: number,
+    category: values.category.trim(), status: values.status, last_paid_on: values.paid || null,
+    next_due_on: values.due, due_day: Number(values.due.slice(-2)),
+  };
+  const button = enrollment.querySelector('button[type="submit"], button:not([type])');
+  button.disabled = true;
+  try {
+    const request = db.from('l5_enrollments');
+    const { error } = await (editing ? request.update(data).eq('id', editing) : request.insert(data));
+    status.textContent = error ? 'Não foi possível salvar a matrícula.' : 'Matrícula salva.';
+    if (!error) {
+      finishEditing();
+      await refreshEnrollments();
+    }
+  } finally { button.disabled = false; }
 });
 renderEnrollments();
 
