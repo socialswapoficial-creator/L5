@@ -26,7 +26,13 @@ modules.innerHTML = `
 <ul id="enrollment-list" class="records"></ul>
 </div>
 <div id="automacao" data-page hidden>
-<header><div><h1>Automação do WhatsApp</h1><p>Prepare os avisos da escolinha.</p></div><span class="preview">API desconectada</span></header>
+<header><div><h1>Automação do WhatsApp</h1><p>Prepare os avisos da escolinha.</p></div><span class="preview">Envios automáticos desativados</span></header>
+<section class="editor" aria-labelledby="meta-test-heading">
+<h2 id="meta-test-heading">Teste da Meta</h2>
+<p>Envia o modelo hello_world apenas ao destinatário configurado para teste.</p>
+<button type="button" id="meta-test">Enviar teste da Meta</button>
+<p id="meta-test-status" role="status"></p>
+</section>
 <form class="editor" id="messages">
 <label>Modelo<select name="template"><option value="tomorrow">Mensalidade vence amanhã</option><option value="today">Mensalidade vence hoje</option><option value="game">Jogo amanhã</option><option value="notice">Comunicado</option></select></label>
 <label>Texto da mensagem<textarea name="message" rows="5" required maxlength="1024"></textarea></label>
@@ -652,4 +658,28 @@ content.addEventListener('submit', event => {
 });
 window.addEventListener('l5-admin-ready', () => {
   if (!contentBusy) loadSiteContent();
+});
+
+const metaTestButton = document.querySelector('#meta-test');
+const metaTestStatus = document.querySelector('#meta-test-status');
+
+metaTestButton.addEventListener('click', async () => {
+  metaTestButton.disabled = true;
+  metaTestStatus.textContent = 'Enviando teste…';
+
+  try {
+    const { error } = await db.functions.invoke('l5-meta-test', { body: {} });
+    if (error) {
+      const response = error.context;
+      if (response?.status === 503) {
+        throw new Error('Complete a configuração de teste da Meta no Supabase.');
+      }
+      throw new Error('O teste falhou. Confira a sessão do painel, o token e o destinatário cadastrado na Meta.');
+    }
+    metaTestStatus.textContent = 'A Meta aceitou o envio. Confira a entrega no WhatsApp de teste.';
+  } catch (error) {
+    metaTestStatus.textContent = error.message;
+  } finally {
+    metaTestButton.disabled = false;
+  }
 });
