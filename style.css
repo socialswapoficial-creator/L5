@@ -18,3 +18,10 @@ nav a:not([aria-current]):hover{background:#ffffff22}
 .message-preview{background:#fff1f3;border-radius:8px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .message-preview img{display:block;max-width:min(100%,320px);max-height:220px;border-radius:6px;margin-bottom:8px}
 @media(max-width:530px){.metrics{grid-template-columns:1fr}aside nav{display:flex;flex-wrap:wrap;gap:4px}nav a+ a{margin:0}}
+
+.login { max-width: 430px; margin: 8vh auto; }
+#manual-lead { margin-block: 12px; }
+.crm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.crm-actions a, .table-scroll td a { text-decoration: underline; }
+.crm-actions button { padding: 8px 12px; color: white; background: var(--red); border: 0; border-radius: 7px; }
+dialog { max-height: 85vh; }
