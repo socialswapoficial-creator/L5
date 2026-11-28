@@ -36,17 +36,30 @@ modules.innerHTML = `
 </form>
 </div>
 <div id="site" data-page hidden>
-<header><div><h1>Conteúdo do site</h1><p>Prepare atualizações de jogadores, treinos e jogos.</p></div></header>
+<header><div><h1>Conteúdo do site</h1><p>Gerencie o que aparece no site público da L5.</p></div></header>
+<div class="filters" id="content-tabs" role="group" aria-label="Seção do site">
+<button type="button" data-kind="player" aria-pressed="true">Jogadores</button>
+<button type="button" data-kind="training" aria-pressed="false">Treinos</button>
+<button type="button" data-kind="match" aria-pressed="false">Tabela de jogos</button>
+</div>
+<p id="content-status" role="status"></p>
+<div id="content-controls" hidden>
+<form class="editor" id="content-category"><label>Nova categoria<input name="category" placeholder="Ex.: Sub-20" maxlength="20" required></label><button>Adicionar categoria</button></form>
+<div class="filters" id="content-groups" role="group" aria-label="Categorias"></div>
+<button type="button" class="details-button" id="remove-category">Remover categoria</button>
 <form class="editor" id="content">
-<label>Seção<select name="kind"><option value="player">Jogadores</option><option value="training">Treinos</option><option value="match">Tabela de jogos</option></select></label>
-<label>Categoria<select name="category"><option>Sub-5</option><option>Sub-15</option></select></label>
-<label id="content-title">Nome do jogador<input name="title" required maxlength="120"></label>
-<label id="content-photo">Foto (até 1 MB)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
-<label id="content-video" hidden>Link do vídeo<input name="video" type="url"></label>
-<label id="content-match" hidden>Data e horário<input name="match" type="datetime-local"></label>
-<button>Salvar rascunho</button><p role="status"></p>
+<h2 id="content-title">Adicionar foto</h2>
+<div id="match-fields">
+<label>Adversário<input name="opponent" maxlength="80"></label>
+<label>Data e horário<input name="date" type="datetime-local"></label>
+<label>Placar (opcional)<input name="score" maxlength="20"></label>
+</div>
+<label><span id="content-file-label">Foto (até 1 MB)</span><input name="file" type="file"></label>
+<button id="content-save">Publicar no site</button>
+<button type="button" id="content-cancel" hidden>Cancelar edição</button>
 </form>
 <ul id="content-list" class="records"></ul>
+</div>
 </div>`;
 
 function route() {
@@ -312,43 +325,227 @@ messages.addEventListener('submit', event => {
 });
 loadMessage();
 
+
 const content = document.querySelector('#content');
-const kinds = { player: 'Jogadores', training: 'Treinos', match: 'Tabela de jogos' };
-let records = read('content', []);
-function contentFields() {
-  const kind = content.elements.kind.value;
-  document.querySelector('#content-title').firstChild.textContent =
-    { player: 'Nome do jogador', training: 'Título do treino', match: 'Adversário' }[kind];
-  for (const [field, visible] of Object.entries({ photo: kind === 'player', video: kind === 'training', match: kind === 'match' })) {
-    content.elements[field].parentElement.hidden = !visible;
-    content.elements[field].disabled = !visible;
-    content.elements[field].required = visible;
-  }
+const contentStatus = document.querySelector('#content-status');
+const controls = document.querySelector('#content-controls');
+const groupButtons = document.querySelector('#content-groups');
+const categoryForm = document.querySelector('#content-category');
+const removeCategory = document.querySelector('#remove-category');
+const cancelContentEdit = document.querySelector('#content-cancel');
+const contentTabs = [...document.querySelectorAll('#content-tabs button')];
+const areaLabels = { player: 'foto', training: 'vídeo', match: 'jogo' };
+let snapshot;
+let kind = 'player';
+let groupName;
+let editingMatch;
+let contentBusy = false;
+let contentRequest = 0;
+
+function activeGroup() {
+  return snapshot?.content[kind].find(group => group.name === groupName);
 }
-function renderContent() {
+function setContentEditing(item) {
+  editingMatch = item?.id;
+  content.reset();
+  content.elements.opponent.value = item?.title || '';
+  content.elements.date.value = item?.date || '';
+  content.elements.score.value = item?.score || '';
+  cancelContentEdit.hidden = !item;
+  document.querySelector('#content-title').textContent =
+    (item ? 'Editar ' : 'Adicionar ') + areaLabels[kind];
+}
+function renderSiteEditor() {
+  if (!snapshot) return;
+  const groups = snapshot.content[kind];
+  if (!activeGroup()) groupName = groups[0]?.name;
+  groupButtons.replaceChildren();
+  groups.forEach(group => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = group.name;
+    button.setAttribute('aria-pressed', String(group.name === groupName));
+    button.addEventListener('click', () => {
+      groupName = group.name;
+      setContentEditing();
+      renderSiteEditor();
+    });
+    groupButtons.append(button);
+  });
+  const group = activeGroup();
   const list = document.querySelector('#content-list');
   list.replaceChildren();
-  records.forEach(record => listItem(list, [kinds[record.kind], record.category, record.title, record.video || record.match]
-    .filter(Boolean).join(' · '), record.photo));
-  if (!list.children.length) listItem(list, 'Nenhum rascunho salvo.');
-}
-content.elements.kind.addEventListener('change', contentFields);
-content.addEventListener('submit', async event => {
-  event.preventDefault();
-  try {
-    const values = Object.fromEntries(new FormData(content));
-    values.photo = await imageData(values.photo);
-    if (values.video && !/^https?:\/\//i.test(values.video)) throw new Error('Informe um link HTTP ou HTTPS.');
-    const next = [...records, values];
-    if (save('content', next, content)) {
-      records = next;
-      content.elements.title.value = '';
-      content.elements.photo.value = '';
-      renderContent();
-    }
-  } catch (error) {
-    content.querySelector('[role=status]').textContent = error.message;
+  removeCategory.hidden = !group;
+  content.hidden = !group;
+  if (!group) {
+    listItem(list, 'Adicione uma categoria para começar.');
+    return;
   }
+  const match = kind === 'match';
+  const video = kind === 'training';
+  document.querySelector('#match-fields').hidden = !match;
+  content.elements.opponent.required = match;
+  content.elements.file.required = !match;
+  content.elements.file.accept = video ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp';
+  document.querySelector('#content-file-label').textContent = video ? 'Vídeo MP4 ou WebM (até 50 MB, sem limite de duração)' :
+    match ? 'Escudo do adversário (opcional, até 1 MB)' : 'Foto (até 1 MB)';
+  document.querySelector('#content-save').textContent = match ? 'Salvar e publicar jogo' : 'Publicar no site';
+  groups.forEach(itemGroup => itemGroup.items.forEach(item => {
+    const row = listItem(list, [itemGroup.name, item.title, item.note, item.score].filter(Boolean).join(' · '),
+      video ? item.poster : item.url);
+    if (video) {
+      const player = document.createElement('video');
+      player.src = item.url;
+      if (item.poster) player.poster = item.poster;
+      player.controls = true;
+      player.playsInline = true;
+      player.preload = 'none';
+      player.width = 140;
+      player.setAttribute('aria-label', item.title);
+      row.prepend(player);
+    }
+    if (match) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Editar';
+      edit.addEventListener('click', () => {
+        groupName = itemGroup.name;
+        renderSiteEditor();
+        setContentEditing(item);
+        content.elements.opponent.focus();
+      });
+      row.append(edit);
+    }
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Remover';
+    remove.setAttribute('aria-label', 'Remover ' + item.title);
+    remove.addEventListener('click', () => {
+      if (!confirm('Remover este item do site público?')) return;
+      changeContent(data => {
+        const group = data[kind].find(entry => entry.name === itemGroup.name);
+        group.items = group.items.filter(entry => entry.id !== item.id);
+      });
+    });
+    row.append(remove);
+  }));
+  if (!list.children.length) listItem(list, 'Nenhum item cadastrado.');
+}
+async function loadSiteContent() {
+  const request = ++contentRequest;
+  const { data, error } = await db.from('l5_site_content').select('revision,content').eq('id', 1).single();
+  if (request !== contentRequest) return;
+  if (error) {
+    contentStatus.textContent = 'Não foi possível carregar o conteúdo do site.';
+    return;
+  }
+  snapshot = data;
+  controls.hidden = false;
+  renderSiteEditor();
+}
+async function changeContent(mutate) {
+  if (contentBusy || !snapshot) return;
+  contentBusy = true;
+  controls.inert = true;
+  contentTabs.forEach(button => { button.disabled = true; });
+  contentStatus.textContent = 'Salvando…';
+  let uploaded;
+  try {
+    const data = structuredClone(snapshot.content);
+    await mutate(data, file => { uploaded = file; });
+    ++contentRequest;
+    const { data: saved, error } = await db.from('l5_site_content')
+      .update({ content: data, revision: snapshot.revision + 1 }).eq('id', 1)
+      .eq('revision', snapshot.revision).select('revision,content').maybeSingle();
+    if (error) throw new Error('Não foi possível publicar a alteração.');
+    if (!saved) {
+      await loadSiteContent();
+      throw new Error('O conteúdo mudou em outro acesso. Confira a lista e tente de novo.');
+    }
+    snapshot = saved;
+    uploaded = null;
+    setContentEditing();
+    renderSiteEditor();
+    contentStatus.textContent = 'Publicado no site.';
+  } catch (error) {
+    if (uploaded) await db.storage.from(uploaded.bucket).remove([uploaded.path]);
+    contentStatus.textContent = error.message;
+  } finally {
+    controls.inert = false;
+    contentTabs.forEach(button => { button.disabled = false; });
+    contentBusy = false;
+  }
+}
+
+async function uploadSiteFile(file, remember) {
+  const video = kind === 'training';
+  const extensions = video ? { 'video/mp4': 'mp4', 'video/webm': 'webm' } :
+    { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  const extension = extensions[file.type];
+  if (!extension || file.size > (video ? 50 : 1) * 1024 * 1024) {
+    throw new Error(video ? 'Use um vídeo MP4 ou WebM de até 50 MB.' : 'Use uma imagem JPG, PNG ou WebP de até 1 MB.');
+  }
+  const bucket = video ? 'l5-site-videos' : 'l5-site-photos';
+  const path = crypto.randomUUID() + '.' + extension;
+  const storage = db.storage.from(bucket);
+  const { error } = await storage.upload(path, file, { contentType: file.type });
+  if (error) throw new Error('Falha no upload. Confira a conexão e o espaço disponível.');
+  remember({ bucket, path });
+  return storage.getPublicUrl(path).data.publicUrl;
+}
+
+contentTabs.forEach(button => button.addEventListener('click', () => {
+  kind = button.dataset.kind;
+  groupName = undefined;
+  contentTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
+  setContentEditing();
+  renderSiteEditor();
+}));
+categoryForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const input = categoryForm.elements.category;
+  const value = input.value.trim();
+  const sub = value.match(/^sub[\s-]*(\d{1,2})$/i);
+  const name = sub ? 'Sub-' + Number(sub[1]) : value;
+  if (!name) return;
+  changeContent(data => {
+    if (data[kind].some(group => group.name.toLowerCase() === name.toLowerCase())) {
+      throw new Error('Esta categoria já existe.');
+    }
+    data[kind].push({ name, items: [] });
+    groupName = name;
+    input.value = '';
+  });
 });
-contentFields();
-renderContent();
+removeCategory.addEventListener('click', () => {
+  if (!activeGroup() || !confirm('Remover esta categoria e seus itens do site público?')) return;
+  changeContent(data => { data[kind] = data[kind].filter(group => group.name !== groupName); });
+});
+cancelContentEdit.addEventListener('click', () => setContentEditing());
+content.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!activeGroup()) return;
+  const file = content.elements.file.files[0];
+  const fields = Object.fromEntries(new FormData(content));
+  changeContent(async (data, remember) => {
+    const group = data[kind].find(entry => entry.name === groupName);
+    const old = group.items.find(item => item.id === editingMatch);
+    const url = file ? await uploadSiteFile(file, remember) : old?.url;
+    const item = { id: old?.id || crypto.randomUUID(), url };
+    if (kind === 'match') {
+      item.title = fields.opponent.trim();
+      if (!item.title) throw new Error('Informe o adversário.');
+      item.date = fields.date;
+      item.note = fields.date ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(fields.date + 'Z')) : 'Data e horário a confirmar';
+      item.score = fields.score.trim();
+      item.state = item.score ? 'Já realizado' : 'Agendado';
+    } else {
+      item.title = kind === 'player' ? 'Foto ' + (group.items.length + 1) : 'Treino ' + group.name;
+    }
+    if (old) group.items[group.items.indexOf(old)] = item;
+    else group.items.push(item);
+  });
+});
+window.addEventListener('l5-admin-ready', () => {
+  if (!contentBusy) loadSiteContent();
+});
