@@ -2,6 +2,18 @@ const modules = document.querySelector('#modules');
 modules.innerHTML = `
 <div id="gestao" data-page hidden>
 <header><div><h1>Gestão de Matrículas</h1><p>Cadastre alunos e acompanhe a situação de cada matrícula.</p></div></header>
+<section aria-labelledby="receipts-heading">
+<h2 id="receipts-heading">Mensalidades recebidas</h2>
+<div class="metrics"><div><label>Mês de recebimento <input id="finance-month" type="month" required></label></div><div>Total recebido<strong id="received-total">—</strong></div><div>Mensalidades pagas<strong id="received-count">—</strong></div></div>
+<p id="received-status" role="status"></p>
+<details><summary>Registrar pagamento</summary>
+<form id="monthly-payment" class="editor">
+<label>Aluno<select name="enrollment" required><option value="">Selecione</option></select></label>
+<label>Mensalidade de referência<input name="reference" type="month" required></label>
+<label>Data do pagamento<input name="paid" type="date" required></label>
+<label>Valor recebido (R$)<input name="amount" type="number" min="0.01" max="9999999.99" step="0.01" required></label>
+<button>Confirmar pagamento</button><p role="status"></p>
+</form></details></section>
 <form class="editor" id="enrollment">
 <h2 id="enrollment-heading">Nova matrícula</h2>
 <label>Aluno<input name="student" required maxlength="100"></label>
@@ -141,6 +153,7 @@ async function refreshEnrollments() {
     paid: item.last_paid_on || '', due: item.next_due_on || '',
   }));
   renderEnrollments();
+  fillPaymentStudents();
 }
 window.addEventListener('l5-admin-ready', refreshEnrollments);
 cancelEdit.addEventListener('click', finishEditing);
@@ -176,6 +189,83 @@ enrollment.addEventListener('submit', async event => {
   } finally { button.disabled = false; }
 });
 renderEnrollments();
+
+const paymentForm = document.querySelector('#monthly-payment');
+const receiptMonth = document.querySelector('#finance-month');
+const receiptStatus = document.querySelector('#received-status');
+const totalReceived = document.querySelector('#received-total');
+const countReceived = document.querySelector('#received-count');
+const paymentStatus = paymentForm.querySelector('[role=status]');
+const paymentStudent = paymentForm.elements.enrollment;
+const currencyBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function localDate() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date());
+}
+receiptMonth.value = localDate().slice(0, 7);
+paymentForm.elements.reference.value = receiptMonth.value;
+paymentForm.elements.paid.value = localDate();
+paymentForm.elements.paid.max = localDate();
+
+function fillPaymentStudents() {
+  const selected = paymentStudent.value;
+  paymentStudent.replaceChildren(new Option('Selecione', ''));
+  enrollments.forEach(item => {
+    paymentStudent.add(new Option(item.student + ' · ' + item.category, item.id));
+  });
+  if (enrollments.some(item => item.id === selected)) paymentStudent.value = selected;
+}
+
+let summaryVersion = 0;
+async function refreshReceipts() {
+  const version = ++summaryVersion;
+  totalReceived.textContent = '—';
+  countReceived.textContent = '—';
+  receiptStatus.textContent = '';
+  if (!receiptMonth.value) return;
+  const { data, error } = await db.rpc('l5_monthly_receipts', { p_month: receiptMonth.value + '-01' });
+  if (version !== summaryVersion) return;
+  if (error || !data?.[0]) {
+    receiptStatus.textContent = 'Não foi possível consultar o total recebido.';
+    return;
+  }
+  totalReceived.textContent = currencyBRL.format(Number(data[0].total_cents) / 100);
+  countReceived.textContent = data[0].payment_count;
+}
+window.addEventListener('l5-admin-ready', refreshReceipts);
+receiptMonth.addEventListener('change', refreshReceipts);
+paymentForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(paymentForm));
+  const cents = Math.round(Number(values.amount) * 100);
+  if (!Number.isSafeInteger(cents) || cents < 1) {
+    paymentStatus.textContent = 'Informe um valor válido.';
+    return;
+  }
+  const button = paymentForm.querySelector('button');
+  button.disabled = true;
+  try {
+    const { error } = await db.rpc('l5_record_monthly_payment', {
+      p_enrollment: values.enrollment, p_month: values.reference + '-01',
+      p_paid_on: values.paid, p_cents: cents,
+    });
+    if (error) {
+      paymentStatus.textContent = error.message.includes('já registrada')
+        ? 'Esta mensalidade já foi registrada com outros dados ou está cancelada.'
+        : 'Não foi possível confirmar o pagamento. Confira os dados.';
+      return;
+    }
+    paymentStatus.textContent = 'Pagamento confirmado.';
+    paymentForm.elements.amount.value = '';
+    receiptMonth.value = values.paid.slice(0, 7);
+    await Promise.all([refreshReceipts(), refreshEnrollments()]);
+  } finally {
+    button.disabled = false;
+  }
+});
+setInterval(() => {
+  if (!document.hidden && !shell.hidden && location.hash === '#gestao') refreshReceipts();
+}, 15000);
 
 const messages = document.querySelector('#messages');
 const defaults = {
