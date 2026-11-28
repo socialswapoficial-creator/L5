@@ -47,11 +47,13 @@ modules.innerHTML = `
 <form class="editor" id="content-category"><label>Nova categoria<input name="category" placeholder="Ex.: Sub-20" maxlength="20" required></label><button>Adicionar categoria</button></form>
 <div class="filters" id="content-groups" role="group" aria-label="Categorias"></div>
 <button type="button" class="details-button" id="remove-category">Remover categoria</button>
+<button type="button" id="create-match" class="details-button" hidden>Criar</button>
 <form class="editor" id="content">
 <h2 id="content-title">Adicionar foto</h2>
 <div id="match-fields">
 <label>Adversário<input name="opponent" maxlength="80"></label>
-<label>Data e horário<input name="date" type="datetime-local"></label>
+<label>Data do jogo<input name="matchDay" type="date"></label>
+<label>Horário<input name="matchTime" type="time"></label>
 <label>Placar (opcional)<input name="score" maxlength="20"></label>
 </div>
 <label><span id="content-file-label">Foto (até 1 MB)</span><input name="file" type="file"></label>
@@ -332,6 +334,7 @@ const controls = document.querySelector('#content-controls');
 const groupButtons = document.querySelector('#content-groups');
 const categoryForm = document.querySelector('#content-category');
 const removeCategory = document.querySelector('#remove-category');
+const createMatch = document.querySelector('#create-match');
 const cancelContentEdit = document.querySelector('#content-cancel');
 const contentTabs = [...document.querySelectorAll('#content-tabs button')];
 const areaLabels = { player: 'foto', training: 'vídeo', match: 'jogo' };
@@ -339,19 +342,24 @@ let snapshot;
 let kind = 'player';
 let groupName;
 let editingMatch;
+let matchFormOpen = false;
 let contentBusy = false;
 let contentRequest = 0;
 
 function activeGroup() {
   return snapshot?.content[kind].find(group => group.name === groupName);
 }
-function setContentEditing(item) {
+function setContentEditing(item, creating = false) {
   editingMatch = item?.id;
+  matchFormOpen = Boolean(item || creating);
   content.reset();
   content.elements.opponent.value = item?.title || '';
-  content.elements.date.value = item?.date || '';
+  const [day = '', time = ''] = (item?.date || '').split('T');
+  content.elements.matchDay.value = day;
+  content.elements.matchTime.value = time.slice(0, 5);
   content.elements.score.value = item?.score || '';
-  cancelContentEdit.hidden = !item;
+  cancelContentEdit.hidden = !matchFormOpen;
+  if (kind === 'match') content.hidden = !matchFormOpen;
   document.querySelector('#content-title').textContent =
     (item ? 'Editar ' : 'Adicionar ') + areaLabels[kind];
 }
@@ -376,7 +384,9 @@ function renderSiteEditor() {
   const list = document.querySelector('#content-list');
   list.replaceChildren();
   removeCategory.hidden = !group;
-  content.hidden = !group;
+  list.classList.toggle('match-previews', kind === 'match');
+  createMatch.hidden = kind !== 'match' || !group;
+  content.hidden = !group || (kind === 'match' && !matchFormOpen);
   if (!group) {
     listItem(list, 'Adicione uma categoria para começar.');
     return;
@@ -385,14 +395,16 @@ function renderSiteEditor() {
   const video = kind === 'training';
   document.querySelector('#match-fields').hidden = !match;
   content.elements.opponent.required = match;
+  content.elements.matchDay.disabled = !match;
+  content.elements.matchTime.disabled = !match;
   content.elements.file.required = !match;
   content.elements.file.accept = video ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp';
   document.querySelector('#content-file-label').textContent = video ? 'Vídeo MP4 ou WebM (até 50 MB, sem limite de duração)' :
     match ? 'Escudo do adversário (opcional, até 1 MB)' : 'Foto (até 1 MB)';
   document.querySelector('#content-save').textContent = match ? 'Salvar e publicar jogo' : 'Publicar no site';
   groups.forEach(itemGroup => itemGroup.items.forEach(item => {
-    const row = listItem(list, [itemGroup.name, item.title, item.note, item.score].filter(Boolean).join(' · '),
-      video ? item.poster : item.url);
+    const row = match ? renderMatchCard(list, itemGroup, item) :
+      listItem(list, [itemGroup.name, item.title].join(' · '), video ? item.poster : item.url);
     if (video) {
       const player = document.createElement('video');
       player.src = item.url;
@@ -403,18 +415,6 @@ function renderSiteEditor() {
       player.width = 140;
       player.setAttribute('aria-label', item.title);
       row.prepend(player);
-    }
-    if (match) {
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.textContent = 'Editar';
-      edit.addEventListener('click', () => {
-        groupName = itemGroup.name;
-        renderSiteEditor();
-        setContentEditing(item);
-        content.elements.opponent.focus();
-      });
-      row.append(edit);
     }
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -431,6 +431,58 @@ function renderSiteEditor() {
   }));
   if (!list.children.length) listItem(list, 'Nenhum item cadastrado.');
 }
+function renderMatchCard(list, group, item) {
+  const row = document.createElement('li');
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'match-preview';
+  card.setAttribute('aria-label', 'Editar jogo: ' + item.title);
+  const badges = document.createElement('span');
+  badges.className = 'match-preview-badges';
+  const home = new Image(62, 62);
+  home.src = 'https://l5combr.vercel.app/img/escudo-4k.webp';
+  home.alt = 'L5';
+  const score = document.createElement('strong');
+  score.textContent = item.score || '×';
+  const away = item.url ? new Image(62, 62) : document.createElement('span');
+  if (item.url) {
+    away.src = item.url;
+    away.alt = item.title;
+  } else {
+    away.className = 'match-preview-opponent';
+    away.textContent = item.id === 'm1' ? '?' : item.title.slice(0, 3).toUpperCase();
+  }
+  badges.append(home, score, away);
+  const body = document.createElement('span');
+  body.className = 'match-preview-body';
+  const title = document.createElement('strong');
+  title.textContent = item.id === 'm1' ? item.title : 'L5 × ' + item.title;
+  const note = document.createElement('span');
+  note.textContent = [group.name === 'Geral' ? '' : group.name, item.note].filter(Boolean).join(' · ');
+  const state = document.createElement('b');
+  state.textContent = item.state || '';
+  body.append(title, note, state);
+  card.append(badges, body);
+  card.addEventListener('click', () => {
+    groupName = group.name;
+    setContentEditing(item);
+    renderSiteEditor();
+    content.elements.opponent.focus();
+  });
+  row.append(card);
+  list.append(row);
+  return row;
+}
+
+function gameDate(day, time) {
+  if (!day) {
+    if (time) throw new Error('Escolha a data do jogo para informar o horário.');
+    return { date: '', note: 'Data e horário a confirmar' };
+  }
+  const [year, month, number] = day.split('-');
+  return { date: day + (time ? 'T' + time : ''), note: [number + '/' + month + '/' + year, time].filter(Boolean).join(' às ') };
+}
+
 async function loadSiteContent() {
   const request = ++contentRequest;
   const { data, error } = await db.from('l5_site_content').select('revision,content').eq('id', 1).single();
@@ -521,6 +573,10 @@ removeCategory.addEventListener('click', () => {
   if (!activeGroup() || !confirm('Remover esta categoria e seus itens do site público?')) return;
   changeContent(data => { data[kind] = data[kind].filter(group => group.name !== groupName); });
 });
+createMatch.addEventListener('click', () => {
+  setContentEditing(undefined, true);
+  content.elements.opponent.focus();
+});
 cancelContentEdit.addEventListener('click', () => setContentEditing());
 content.addEventListener('submit', event => {
   event.preventDefault();
@@ -535,10 +591,10 @@ content.addEventListener('submit', event => {
     if (kind === 'match') {
       item.title = fields.opponent.trim();
       if (!item.title) throw new Error('Informe o adversário.');
-      item.date = fields.date;
-      item.note = fields.date ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(fields.date + 'Z')) : 'Data e horário a confirmar';
+      Object.assign(item, old && !old.date && !fields.matchDay && !fields.matchTime ?
+        { date: '', note: old.note } : gameDate(fields.matchDay, fields.matchTime));
       item.score = fields.score.trim();
-      item.state = item.score ? 'Já realizado' : 'Agendado';
+      item.state = item.score ? 'Já realizado' : item.date ? 'Agendado' : 'A confirmar';
     } else {
       item.title = kind === 'player' ? 'Foto ' + (group.items.length + 1) : 'Treino ' + group.name;
     }
