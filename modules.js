@@ -8,29 +8,33 @@ modules.innerHTML = `
 <p><span id="received-count">—</span> pagamentos no mês</p>
 </div>
 <div class="finance-actions" role="group" aria-label="Ações do financeiro">
-<button type="button" id="start-payment"><span aria-hidden="true">+</span>Receber</button>
-<button type="button" id="start-expense"><span aria-hidden="true">↗</span>Novo gasto</button>
+<button type="button" id="start-payment" aria-haspopup="dialog"><span aria-hidden="true">+</span>Receber</button>
+<button type="button" id="start-expense" aria-haspopup="dialog"><span aria-hidden="true">↗</span>Novo gasto</button>
 <button type="button" id="start-enrollment"><span aria-hidden="true">☷</span>Matrículas</button>
 </div>
 <div class="finance-metrics"><div>Gastos do mês<strong id="expenses-total">—</strong></div><div>Saldo do mês<strong id="finance-balance">—</strong></div></div>
 <p id="received-status" role="status"></p>
-<details id="payment-details"><summary>Cadastrar pagamento manualmente</summary>
+<p id="finance-feedback" role="status"></p>
+<dialog id="payment-details" class="finance-dialog" aria-labelledby="payment-details-title">
+<div class="finance-dialog-title"><h2 id="payment-details-title">Registrar pagamento</h2><form method="dialog"><button type="submit" class="close" aria-label="Fechar formulário">×</button></form></div>
 <form id="monthly-payment" class="editor">
 <label>Aluno<select name="enrollment" required><option value="">Selecione</option></select></label>
 <label>Mensalidade de referência<input name="reference" type="month" required></label>
 <label>Data do pagamento<input name="paid" type="date" required></label>
 <label>Valor recebido (R$)<input name="amount" type="number" min="0.01" max="9999999.99" step="0.01" required></label>
 <button>Confirmar pagamento</button><p role="status"></p>
-</form></details>
+</form></dialog>
 <div class="finance-list"><h2>Pagamentos dos alunos ativos</h2><p class="section-note">A situação de cada aluno segue o mês de referência selecionado.</p>
 <ul id="finance-students" class="records"></ul></div>
 </section>
 <section class="expenses-section"><h2>Gastos da escolinha</h2>
-<details id="expense-details"><summary>Cadastrar gasto</summary><form id="expense-form" class="editor">
+<dialog id="expense-details" class="finance-dialog" aria-labelledby="expense-details-title">
+<div class="finance-dialog-title"><h2 id="expense-details-title">Cadastrar gasto</h2><form method="dialog"><button type="submit" class="close" aria-label="Fechar formulário">×</button></form></div>
+<form id="expense-form" class="editor">
 <label>Descrição<input name="description" required maxlength="120"></label>
 <label>Data<input name="date" type="date" required></label>
 <label>Valor (R$)<input name="amount" type="number" min="0.01" max="9999999.99" step="0.01" required></label>
-<button>Salvar gasto</button><p role="status"></p></form></details>
+<button>Salvar gasto</button><p role="status"></p></form></dialog>
 <ul id="expense-list" class="records"></ul></section>
 <details id="enrollment-details"><summary>Gerenciar matrículas</summary>
 <form class="editor" id="enrollment">
@@ -264,6 +268,8 @@ function fillPaymentStudents() {
 }
 
 const paymentDetails = document.querySelector('#payment-details');
+const expenseDetails = document.querySelector('#expense-details');
+const financeFeedback = document.querySelector('#finance-feedback');
 const financeStudents = document.querySelector('#finance-students');
 const expenseForm = document.querySelector('#expense-form');
 const expenseList = document.querySelector('#expense-list');
@@ -272,14 +278,18 @@ const financeBalance = document.querySelector('#finance-balance');
 let paidStudents = null;
 
 function openPayment(id = '') {
-  paymentDetails.open = true;
+  paymentStatus.textContent = '';
+  financeFeedback.textContent = '';
   paymentForm.elements.reference.value = receiptMonth.value;
   paymentStudent.value = id;
+  paymentDetails.showModal();
   (id ? paymentForm.elements.amount : paymentStudent).focus();
 }
 document.querySelector('#start-payment').addEventListener('click', () => openPayment());
 document.querySelector('#start-expense').addEventListener('click', () => {
-  document.querySelector('#expense-details').open = true;
+  financeFeedback.textContent = '';
+  expenseForm.querySelector('[role=status]').textContent = '';
+  expenseDetails.showModal();
   expenseForm.elements.description.focus();
 });
 document.querySelector('#start-enrollment').addEventListener('click', () => {
@@ -306,6 +316,7 @@ function renderFinanceStudents() {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = 'Marcar pago';
+      button.setAttribute('aria-haspopup', 'dialog');
       button.addEventListener('click', () => openPayment(item.id));
       row.append(button);
     }
@@ -339,7 +350,8 @@ expenseForm.addEventListener('submit', async event => {
     expenseForm.reset();
     fields.date.value = localDate();
     receiptMonth.value = date.slice(0, 7);
-    status.textContent = 'Gasto registrado.';
+    expenseDetails.close();
+    financeFeedback.textContent = 'Gasto registrado.';
     await refreshReceipts();
   } finally {
     button.disabled = false;
@@ -410,7 +422,8 @@ paymentForm.addEventListener('submit', async event => {
         : 'Não foi possível confirmar o pagamento. Confira os dados.';
       return;
     }
-    paymentStatus.textContent = 'Pagamento confirmado.';
+    paymentDetails.close();
+    financeFeedback.textContent = 'Pagamento confirmado.';
     paymentForm.elements.amount.value = '';
     receiptMonth.value = values.paid.slice(0, 7);
     await Promise.all([refreshReceipts(), refreshEnrollments()]);
