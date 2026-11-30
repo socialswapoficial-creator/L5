@@ -322,3 +322,58 @@ main header p { max-width: 52ch; }
   .admin-nav { inset: auto 8px max(6px, env(safe-area-inset-bottom)) 8px; padding: 4px; border: 1px solid var(--line); border-radius: 22px; }
   .admin-nav a { border-radius: 17px; }
 }
+
+/* Gestão e acesso */
+#login { border-radius: 14px; background: #271015eb; }
+#login h1 { margin-bottom: 14px; }
+#login #register { border-color: transparent; width: auto; justify-self: center; min-height: 40px; }
+#gestao { max-width: 740px; }
+#gestao .finance-heading {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: center;
+  padding-bottom: 12px;
+  gap: 8px;
+  border: 0;
+}
+.finance-heading h1 { font-size: clamp(1.25rem, 5vw, 1.7rem); margin: 0; }
+.finance-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fae8ed;
+  color: #9d1631;
+  font-weight: 800;
+}
+.finance-heading .month-picker { justify-self: end; min-width: 0; }
+.finance-heading .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.finance-heading #finance-month { border-radius: 999px; max-width: 100%; min-width: 0; }
+#gestao .finance-hero {
+  background: #fff;
+  min-height: 150px;
+  text-align: center;
+  padding: 12px 10px 26px;
+  color: #2b1520;
+}
+#gestao .finance-hero h2 { color: #644f57; font-size: .96rem; }
+#gestao .finance-hero strong { line-height: 1.14; margin-block: 8px; }
+#gestao .finance-hero p { color: #66535b; font-size: .88rem; }
+#gestao .finance-actions {
+  padding: 14px 10px;
+  border-radius: 24px;
+  background: #fff3f5;
+  border: 1px solid #f2dce2;
+}
+#gestao .finance-actions button span { width: 50px; height: 50px; }
+#gestao .finance-metrics { margin-block: 14px; }
+#gestao .finance-metrics div { background: #fff; }
+#gestao .finance-list, #gestao .expenses-section { background: #fff; border-color: #eee2e6; }
+#gestao .records li { background: white; border-width: 0 0 1px; border-radius: 0; padding-inline: 0; }
+#gestao .records li:last-child { border-bottom: 0; }
+#gestao :is(#payment-details,#expense-details,#enrollment-details):open > summary { background: #a5142d; color: #fff; }
+@media (max-width: 430px) {
+  .finance-heading #finance-month { font-size: .71rem; padding: 5px; }
+  #gestao .finance-actions button span { width: 44px; height: 44px; }
+}
