@@ -377,3 +377,61 @@ main header p { max-width: 52ch; }
   .finance-heading #finance-month { font-size: .71rem; padding: 5px; }
   #gestao .finance-actions button span { width: 44px; height: 44px; }
 }
+
+/* Pré-inscrições */
+.crm-cards {
+  display: grid;
+  gap: 12px;
+  max-width: 700px;
+  padding: 0;
+  list-style: none;
+}
+.crm-card {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 15px;
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 19px 12px 13px;
+  border: 1px solid #912037;
+  background: #83172d;
+  color: white;
+  text-align: left;
+}
+.crm-card:hover { background: #961b34; }
+.crm-card strong { display: block; overflow-wrap: anywhere; font-size: 1.02rem; line-height: 1.3; }
+.crm-sub { display: block; margin-top: 3px; color: #f8d4dd; font-size: .86rem; }
+.crm-avatar {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #ffffff66;
+  border-radius: 50%;
+  background: #f5dfe5;
+  color: #84172e;
+  font-weight: 800;
+}
+.crm-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.crm-arrow { justify-self: end; font-size: 1.2rem; }
+.nav-icon svg { display: block; width: 100%; height: auto; }
+@media (max-width: 850px) {
+  .admin-nav {
+    inset: auto max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    border-radius: 999px;
+    border: 1px solid #373135;
+    background: #211e20;
+    padding: 5px 8px;
+    box-shadow: 0 8px 20px #16090d50, inset 0 -2px 0 #921730;
+  }
+  .admin-nav a, .admin-nav a:not([aria-current]) { color: #e6dce0; border-radius: 999px; min-height: 54px; }
+  .admin-nav a[aria-current] {
+    background: #3a222b;
+    color: #fff4f6;
+    box-shadow: inset 0 0 0 1.5px #c13753;
+  }
+  .admin-nav a[aria-current] .nav-icon { color: #ff6b85; }
+  .admin-nav a:not([aria-current]):hover { background: #382a30; }
+  .admin-nav a:focus-visible { outline-color: #ff849b; }
+}
