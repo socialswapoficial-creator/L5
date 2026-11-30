@@ -221,15 +221,6 @@ login.addEventListener('submit', async event => {
   });
   if (error) loginStatus.textContent = 'Confira o e-mail, a senha e a confirmação do cadastro.';
 });
-document.querySelector('#register').addEventListener('click', async () => {
-  if (!db || !login.reportValidity()) return;
-  const { error } = await db.auth.signUp({
-    email: login.elements.email.value.trim(), password: login.elements.password.value,
-    options: { emailRedirectTo: location.origin },
-  });
-  loginStatus.textContent = error ? 'Não foi possível criar o acesso agora.' :
-    'Confira o link de confirmação no seu e-mail. Depois volte e entre no painel.';
-});
 
 for (const button of filters) button.addEventListener('click', () => {
   filters.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
