@@ -69,10 +69,14 @@ function render() {
   for (const entry of matches) {
     const row = tbody.insertRow();
     row.classList.toggle('selected', entry.id === activeEntry?.id);
-    for (const value of [entry.student_name, entry.category, entry.guardian_name || '—',
-      new Date(entry.created_at).toLocaleDateString('pt-BR'), statusLabel(entry)]) {
-      row.insertCell().textContent = value;
-    }
+    const values = [entry.student_name, entry.category, entry.guardian_name || '—',
+      new Date(entry.created_at).toLocaleDateString('pt-BR'), statusLabel(entry)];
+    const labels = ['Jogador', 'Categoria', 'Responsável', 'Recebida em', 'Situação'];
+    values.forEach((value, index) => {
+      const cell = row.insertCell();
+      cell.dataset.label = labels[index];
+      cell.textContent = value;
+    });
     const cell = row.insertCell();
     const contact = document.createElement('a');
     contact.href = whatsappLink(entry.guardian_phone);
