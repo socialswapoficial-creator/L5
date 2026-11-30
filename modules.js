@@ -3,7 +3,15 @@ modules.innerHTML = `
 <div id="gestao" data-page hidden>
 <header><div><h1>Financeiro</h1><p>Mensalidades, matrículas e gastos da escolinha.</p></div><label class="month-picker">Mês <input id="finance-month" type="month" required></label></header>
 <section aria-labelledby="receipts-heading">
-<div class="finance-hero"><h2 id="receipts-heading">Mensalidades recebidas</h2><strong id="received-total">—</strong><p><span id="received-count">—</span> pagamentos no mês</p><button type="button" class="finance-action" id="start-payment">+ Cadastrar manualmente</button></div>
+<div class="finance-hero">
+<h2 id="receipts-heading">Mensalidades recebidas</h2><strong id="received-total">—</strong>
+<p><span id="received-count">—</span> pagamentos no mês</p>
+</div>
+<div class="finance-actions" role="group" aria-label="Ações do financeiro">
+<button type="button" id="start-payment"><span aria-hidden="true">+</span>Registrar pagamento</button>
+<button type="button" id="start-expense"><span aria-hidden="true">↗</span>Cadastrar gasto</button>
+<button type="button" id="start-enrollment"><span aria-hidden="true">☷</span>Matrículas</button>
+</div>
 <div class="finance-metrics"><div>Gastos do mês<strong id="expenses-total">—</strong></div><div>Saldo do mês<strong id="finance-balance">—</strong></div></div>
 <p id="received-status" role="status"></p>
 <details id="payment-details"><summary>Registrar pagamento</summary>
@@ -14,11 +22,11 @@ modules.innerHTML = `
 <label>Valor recebido (R$)<input name="amount" type="number" min="0.01" max="9999999.99" step="0.01" required></label>
 <button>Confirmar pagamento</button><p role="status"></p>
 </form></details>
-<h2>Mensalidades dos alunos ativos</h2><p class="section-note">A situação de cada aluno segue o mês de referência selecionado.</p>
-<ul id="finance-students" class="records"></ul>
+<div class="finance-list"><h2>Pagamentos dos alunos ativos</h2><p class="section-note">A situação de cada aluno segue o mês de referência selecionado.</p>
+<ul id="finance-students" class="records"></ul></div>
 </section>
 <section class="expenses-section"><h2>Gastos da escolinha</h2>
-<details><summary>+ Cadastrar gasto</summary><form id="expense-form" class="editor">
+<details id="expense-details"><summary>Cadastrar gasto</summary><form id="expense-form" class="editor">
 <label>Descrição<input name="description" required maxlength="120"></label>
 <label>Data<input name="date" type="date" required></label>
 <label>Valor (R$)<input name="amount" type="number" min="0.01" max="9999999.99" step="0.01" required></label>
@@ -270,6 +278,14 @@ function openPayment(id = '') {
   (id ? paymentForm.elements.amount : paymentStudent).focus();
 }
 document.querySelector('#start-payment').addEventListener('click', () => openPayment());
+document.querySelector('#start-expense').addEventListener('click', () => {
+  document.querySelector('#expense-details').open = true;
+  expenseForm.elements.description.focus();
+});
+document.querySelector('#start-enrollment').addEventListener('click', () => {
+  document.querySelector('#enrollment-details').open = true;
+  enrollment.elements.student.focus();
+});
 
 function renderFinanceStudents() {
   financeStudents.replaceChildren();
