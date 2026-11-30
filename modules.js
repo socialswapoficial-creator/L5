@@ -64,13 +64,19 @@ modules.innerHTML = `
 <button>Salvar rascunho</button><p role="status"></p>
 </form>
 </div>
-<div id="site" data-page hidden>
-<header><div><h1>Conteúdo do site</h1><p>Gerencie o que aparece no site público da L5.</p></div></header>
-<div class="filters" id="content-tabs" role="group" aria-label="Seção do site">
-<button type="button" data-kind="player" aria-pressed="true">Jogadores</button>
-<button type="button" data-kind="training" aria-pressed="false">Treinos</button>
-<button type="button" data-kind="match" aria-pressed="false">Tabela de jogos</button>
-</div>
+<section id="jogadores" data-page hidden aria-labelledby="elenco-heading">
+<header><h1 id="elenco-heading">Elenco</h1></header>
+<div data-editor-slot></div>
+</section>
+<section id="treinos" data-page hidden aria-labelledby="treinos-heading">
+<header><h1 id="treinos-heading">Treinos</h1></header>
+<div data-editor-slot></div>
+</section>
+<section id="jogos" data-page hidden aria-labelledby="jogos-heading">
+<header><h1 id="jogos-heading">Tabela de jogos</h1></header>
+<div data-editor-slot></div>
+</section>
+<div id="site-editor" hidden>
 <p id="content-status" role="status"></p>
 <div id="content-controls" hidden>
 <form class="editor" id="content-category"><label>Nova categoria<input name="category" placeholder="Ex.: Sub-20" maxlength="20" required></label><button>Adicionar categoria</button></form>
@@ -98,15 +104,22 @@ modules.innerHTML = `
 
 function route() {
   const pages = [...document.querySelectorAll('[data-page]')];
-  const section = location.hash.slice(1);
-  const contentKind = { treinos: 'training', jogos: 'match', jogadores: 'player' }[section];
-  const active = pages.find(page => page.id === (contentKind ? 'site' : section)) ?? pages[0];
+  const hash = location.hash.slice(1);
+  const section = hash === 'site' ? 'jogadores' : hash;
+  const active = pages.find(page => page.id === section) ?? pages[0];
+  const contentKind = { treinos: 'training', jogos: 'match', jogadores: 'player' }[active.id];
+  if (contentBusy && contentKind && kind !== contentKind) return;
   pages.forEach(page => { page.hidden = page !== active; });
   document.querySelectorAll('nav a').forEach(link => {
-    if (link.hash === (contentKind ? location.hash : '#' + active.id)) link.setAttribute('aria-current', 'page');
+    if (link.hash === '#' + active.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  if (contentKind && kind !== contentKind) selectContentKind(contentKind);
+  if (contentKind) {
+    const slot = active.querySelector('[data-editor-slot]');
+    if (siteEditor.parentElement !== slot) slot.append(siteEditor);
+    siteEditor.hidden = false;
+    if (kind !== contentKind) selectContentKind(contentKind);
+  }
 }
 window.addEventListener('hashchange', route);
 
@@ -489,7 +502,7 @@ const categoryForm = document.querySelector('#content-category');
 const removeCategory = document.querySelector('#remove-category');
 const createMatch = document.querySelector('#create-match');
 const cancelContentEdit = document.querySelector('#content-cancel');
-const contentTabs = [...document.querySelectorAll('#content-tabs button')];
+const siteEditor = document.querySelector('#site-editor');
 const areaLabels = { player: 'foto', training: 'vídeo', match: 'jogo' };
 let snapshot;
 let kind = 'player';
@@ -674,7 +687,6 @@ async function changeContent(mutate) {
   if (contentBusy || !snapshot) return;
   contentBusy = true;
   controls.inert = true;
-  contentTabs.forEach(button => { button.disabled = true; });
   contentStatus.textContent = 'Salvando…';
   let uploaded;
   try {
@@ -699,8 +711,8 @@ async function changeContent(mutate) {
     contentStatus.textContent = error.message;
   } finally {
     controls.inert = false;
-    contentTabs.forEach(button => { button.disabled = false; });
     contentBusy = false;
+    route();
   }
 }
 
@@ -724,14 +736,10 @@ async function uploadSiteFile(file, remember) {
 function selectContentKind(nextKind) {
   kind = nextKind;
   groupName = undefined;
-  contentTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.kind === kind)));
+  if (snapshot) contentStatus.textContent = '';
   setContentEditing();
   renderSiteEditor();
 }
-const contentRoutes = { player: '#jogadores', training: '#treinos', match: '#jogos' };
-contentTabs.forEach(button => button.addEventListener('click', () => {
-  location.hash = contentRoutes[button.dataset.kind];
-}));
 categoryForm.addEventListener('submit', event => {
   event.preventDefault();
   const input = categoryForm.elements.category;
