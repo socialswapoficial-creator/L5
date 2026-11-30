@@ -1,20 +1,20 @@
 const modules = document.querySelector('#modules');
 modules.innerHTML = `
 <div id="gestao" data-page hidden>
-<header><div><h1>Financeiro</h1><p>Mensalidades, matrículas e gastos da escolinha.</p></div><label class="month-picker">Mês <input id="finance-month" type="month" required></label></header>
+<header class="finance-heading"><span class="finance-mark" aria-hidden="true">L5</span><h1>Gestão</h1><label class="month-picker"><span class="field-label">Mês</span><input id="finance-month" type="month" required></label></header>
 <section aria-labelledby="receipts-heading">
 <div class="finance-hero">
 <h2 id="receipts-heading">Mensalidades recebidas</h2><strong id="received-total">—</strong>
 <p><span id="received-count">—</span> pagamentos no mês</p>
 </div>
 <div class="finance-actions" role="group" aria-label="Ações do financeiro">
-<button type="button" id="start-payment"><span aria-hidden="true">+</span>Registrar pagamento</button>
-<button type="button" id="start-expense"><span aria-hidden="true">↗</span>Cadastrar gasto</button>
+<button type="button" id="start-payment"><span aria-hidden="true">+</span>Receber</button>
+<button type="button" id="start-expense"><span aria-hidden="true">↗</span>Novo gasto</button>
 <button type="button" id="start-enrollment"><span aria-hidden="true">☷</span>Matrículas</button>
 </div>
 <div class="finance-metrics"><div>Gastos do mês<strong id="expenses-total">—</strong></div><div>Saldo do mês<strong id="finance-balance">—</strong></div></div>
 <p id="received-status" role="status"></p>
-<details id="payment-details"><summary>Registrar pagamento</summary>
+<details id="payment-details"><summary>Cadastrar pagamento manualmente</summary>
 <form id="monthly-payment" class="editor">
 <label>Aluno<select name="enrollment" required><option value="">Selecione</option></select></label>
 <label>Mensalidade de referência<input name="reference" type="month" required></label>
