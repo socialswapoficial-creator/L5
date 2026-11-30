@@ -3,7 +3,8 @@ const shell = document.querySelector('.shell');
 const loginStatus = login.querySelector('[role=status]');
 const db = window.supabase?.createClient(
   'https://ayfgfqdtqyrdhnafqgkh.supabase.co',
-  'sb_publishable_hvJL2DD4lxGGEJp20Myr0g_cHBGm-_m'
+  'sb_publishable_hvJL2DD4lxGGEJp20Myr0g_cHBGm-_m',
+  { auth: { persistSession: false } }
 );
 const filters = [...document.querySelectorAll('[data-filter]')];
 const search = document.querySelector('input[type=search]');
@@ -213,3 +214,7 @@ if (db) db.auth.onAuthStateChange((_event, session) => setTimeout(() => setSessi
 if (db) setInterval(() => {
   if (!shell.hidden && !document.hidden) refreshApplications();
 }, 15000);
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload();
+});
