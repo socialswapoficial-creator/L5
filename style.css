@@ -449,3 +449,15 @@ main header p { max-width: 52ch; }
 .finance-dialog-title .close { min-width: 40px; min-height: 40px; border-radius: 50%; }
 .finance-dialog .editor { margin: 12px 0 0; border: 0; padding: 0; }
 #finance-feedback:not(:empty) { margin-top: 8px; color: #17603c; font-weight: 650; }
+
+#crm .crm-heading { margin-bottom: 8px; padding-bottom: 0; border: 0; }
+#crm .crm-heading h1 { margin: 0; }
+#crm .toolbar { align-items: flex-start; flex-direction: column; gap: 12px; }
+#crm .search { max-width: 100%; }
+#crm .search input { width: min(268px, 65vw); }
+@media (max-width: 850px) {
+  .shell { grid-template-rows: auto 1fr; }
+  .shell:has(#crm:not([hidden])) aside { border-bottom: 0; }
+  .shell:has(#crm:not([hidden])) main { padding-top: 6px; }
+  #crm .crm-heading { margin-bottom: 10px; }
+}
