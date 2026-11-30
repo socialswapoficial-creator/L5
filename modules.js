@@ -1,19 +1,30 @@
 const modules = document.querySelector('#modules');
 modules.innerHTML = `
 <div id="gestao" data-page hidden>
-<header><div><h1>Gestão de Matrículas</h1><p>Cadastre alunos e acompanhe a situação de cada matrícula.</p></div></header>
+<header><div><h1>Financeiro</h1><p>Mensalidades, matrículas e gastos da escolinha.</p></div><label class="month-picker">Mês <input id="finance-month" type="month" required></label></header>
 <section aria-labelledby="receipts-heading">
-<h2 id="receipts-heading">Mensalidades recebidas</h2>
-<div class="metrics"><div><label>Mês de recebimento <input id="finance-month" type="month" required></label></div><div>Total recebido<strong id="received-total">—</strong></div><div>Mensalidades pagas<strong id="received-count">—</strong></div></div>
+<div class="finance-hero"><h2 id="receipts-heading">Mensalidades recebidas</h2><strong id="received-total">—</strong><p><span id="received-count">—</span> pagamentos no mês</p><button type="button" class="finance-action" id="start-payment">+ Cadastrar manualmente</button></div>
+<div class="finance-metrics"><div>Gastos do mês<strong id="expenses-total">—</strong></div><div>Saldo do mês<strong id="finance-balance">—</strong></div></div>
 <p id="received-status" role="status"></p>
-<details><summary>Registrar pagamento</summary>
+<details id="payment-details"><summary>Registrar pagamento</summary>
 <form id="monthly-payment" class="editor">
 <label>Aluno<select name="enrollment" required><option value="">Selecione</option></select></label>
 <label>Mensalidade de referência<input name="reference" type="month" required></label>
 <label>Data do pagamento<input name="paid" type="date" required></label>
 <label>Valor recebido (R$)<input name="amount" type="number" min="0.01" max="9999999.99" step="0.01" required></label>
 <button>Confirmar pagamento</button><p role="status"></p>
-</form></details></section>
+</form></details>
+<h2>Mensalidades dos alunos ativos</h2><p class="section-note">A situação de cada aluno segue o mês de referência selecionado.</p>
+<ul id="finance-students" class="records"></ul>
+</section>
+<section class="expenses-section"><h2>Gastos da escolinha</h2>
+<details><summary>+ Cadastrar gasto</summary><form id="expense-form" class="editor">
+<label>Descrição<input name="description" required maxlength="120"></label>
+<label>Data<input name="date" type="date" required></label>
+<label>Valor (R$)<input name="amount" type="number" min="0.01" max="9999999.99" step="0.01" required></label>
+<button>Salvar gasto</button><p role="status"></p></form></details>
+<ul id="expense-list" class="records"></ul></section>
+<details id="enrollment-details"><summary>Gerenciar matrículas</summary>
 <form class="editor" id="enrollment">
 <h2 id="enrollment-heading">Nova matrícula</h2>
 <label>Aluno<input name="student" required maxlength="100"></label>
@@ -23,7 +34,7 @@ modules.innerHTML = `
 <label>Situação<select name="status"><option value="active">Ativa</option><option value="paused">Pausada</option><option value="closed">Encerrada</option></select></label>
 <label>Último pagamento<input name="paid" type="date"></label><label>Próximo vencimento<input name="due" type="date" required></label><button>Salvar matrícula</button><button type="button" id="cancel-edit" hidden>Cancelar edição</button><p role="status"></p>
 </form>
-<ul id="enrollment-list" class="records"></ul>
+<ul id="enrollment-list" class="records"></ul></details>
 </div>
 <div id="automacao" data-page hidden>
 <header><div><h1>Automação do WhatsApp</h1><p>Prepare os avisos da escolinha.</p></div><span class="preview">Envios automáticos desativados</span></header>
@@ -75,15 +86,17 @@ modules.innerHTML = `
 
 function route() {
   const pages = [...document.querySelectorAll('[data-page]')];
-  const active = pages.find(page => '#' + page.id === location.hash) ?? pages[0];
+  const section = location.hash.slice(1);
+  const contentKind = { treinos: 'training', jogos: 'match', jogadores: 'player' }[section];
+  const active = pages.find(page => page.id === (contentKind ? 'site' : section)) ?? pages[0];
   pages.forEach(page => { page.hidden = page !== active; });
   document.querySelectorAll('nav a').forEach(link => {
-    if (link.hash === '#' + active.id) link.setAttribute('aria-current', 'page');
+    if (link.hash === (contentKind ? location.hash : '#' + active.id)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  if (contentKind && kind !== contentKind) selectContentKind(contentKind);
 }
 window.addEventListener('hashchange', route);
-route();
 
 function read(key, fallback) {
   return JSON.parse(localStorage.getItem('l5:' + key) ?? JSON.stringify(fallback));
@@ -154,6 +167,7 @@ function renderEnrollments() {
       enrollmentHeading.textContent = 'Editar matrícula';
       enrollment.querySelector('[role=status]').textContent = '';
       cancelEdit.hidden = false;
+      document.querySelector('#enrollment-details').open = true;
       enrollment.elements.student.focus();
     });
     row.append(edit);
@@ -178,6 +192,7 @@ async function refreshEnrollments() {
   }));
   renderEnrollments();
   fillPaymentStudents();
+  renderFinanceStudents();
 }
 window.addEventListener('l5-admin-ready', refreshEnrollments);
 cancelEdit.addEventListener('click', finishEditing);
@@ -234,20 +249,97 @@ paymentForm.elements.paid.max = localDate();
 function fillPaymentStudents() {
   const selected = paymentStudent.value;
   paymentStudent.replaceChildren(new Option('Selecione', ''));
-  enrollments.forEach(item => {
+  enrollments.filter(item => item.status === 'active').forEach(item => {
     paymentStudent.add(new Option(item.student + ' · ' + item.category, item.id));
   });
-  if (enrollments.some(item => item.id === selected)) paymentStudent.value = selected;
+  if (selected) paymentStudent.value = selected;
 }
+
+const paymentDetails = document.querySelector('#payment-details');
+const financeStudents = document.querySelector('#finance-students');
+const expenseForm = document.querySelector('#expense-form');
+const expenseList = document.querySelector('#expense-list');
+const expenseTotal = document.querySelector('#expenses-total');
+const financeBalance = document.querySelector('#finance-balance');
+let paidStudents = null;
+
+function openPayment(id = '') {
+  paymentDetails.open = true;
+  paymentForm.elements.reference.value = receiptMonth.value;
+  paymentStudent.value = id;
+  (id ? paymentForm.elements.amount : paymentStudent).focus();
+}
+document.querySelector('#start-payment').addEventListener('click', () => openPayment());
+
+function renderFinanceStudents() {
+  financeStudents.replaceChildren();
+  const active = enrollments.filter(item => item.status === 'active');
+  if (!active.length) listItem(financeStudents, 'Nenhuma matrícula ativa.');
+  for (const item of active) {
+    const row = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = item.student + ' · ' + item.category;
+    const amount = paidStudents?.[item.id];
+    row.append(name);
+    if (amount != null || !paidStudents) {
+      const status = document.createElement('span');
+      status.textContent = amount == null ? '—' : 'Pago · ' + currencyBRL.format(amount / 100);
+      status.className = 'paid-state';
+      row.append(status);
+    } else {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Marcar pago';
+      button.addEventListener('click', () => openPayment(item.id));
+      row.append(button);
+    }
+    financeStudents.append(row);
+  }
+}
+
+expenseForm.elements.date.value = localDate();
+expenseForm.elements.date.max = localDate();
+expenseForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const fields = expenseForm.elements;
+  const status = expenseForm.querySelector('[role=status]');
+  const button = expenseForm.querySelector('button');
+  const description = fields.description.value.trim();
+  const amountCents = Math.round(Number(fields.amount.value) * 100);
+  if (!description || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    status.textContent = 'Confira a descrição e o valor.';
+    return;
+  }
+  const date = fields.date.value;
+  button.disabled = true;
+  try {
+    const { error } = await db.from('l5_expenses').insert({
+      description, spent_on: date, amount_cents: amountCents,
+    });
+    if (error) {
+      status.textContent = 'Não foi possível salvar o gasto.';
+      return;
+    }
+    expenseForm.reset();
+    fields.date.value = localDate();
+    receiptMonth.value = date.slice(0, 7);
+    status.textContent = 'Gasto registrado.';
+    await refreshReceipts();
+  } finally {
+    button.disabled = false;
+  }
+});
 
 let summaryVersion = 0;
 async function refreshReceipts() {
   const version = ++summaryVersion;
-  totalReceived.textContent = '—';
-  countReceived.textContent = '—';
-  receiptStatus.textContent = '';
   if (!receiptMonth.value) return;
-  const { data, error } = await db.rpc('l5_monthly_receipts', { p_month: receiptMonth.value + '-01' });
+  receiptStatus.textContent = '';
+  const month = receiptMonth.value + '-01';
+  const [{ data, error }, finance] = await Promise.all([
+    db.rpc('l5_monthly_receipts', { p_month: month }),
+    db.rpc('l5_finance_month', { p_month: month }),
+  ]);
   if (version !== summaryVersion) return;
   if (error || !data?.[0]) {
     receiptStatus.textContent = 'Não foi possível consultar o total recebido.';
@@ -255,9 +347,32 @@ async function refreshReceipts() {
   }
   totalReceived.textContent = currencyBRL.format(Number(data[0].total_cents) / 100);
   countReceived.textContent = data[0].payment_count;
+  paidStudents = finance.error ? null : finance.data?.paid ?? null;
+  renderFinanceStudents();
+  expenseList.replaceChildren();
+  if (finance.error || !finance.data) {
+    expenseTotal.textContent = financeBalance.textContent = '—';
+    receiptStatus.textContent = 'Não foi possível carregar os gastos e a situação das mensalidades.';
+    return;
+  }
+  const expenses = finance.data.expenses;
+  const total = expenses.reduce((sum, expense) => sum + Number(expense.amount_cents), 0);
+  expenseTotal.textContent = currencyBRL.format(total / 100);
+  financeBalance.textContent = currencyBRL.format((Number(data[0].total_cents) - total) / 100);
+  expenses.forEach(expense => listItem(expenseList,
+    expense.description + ' · ' + formatDate(expense.spent_on) + ' · ' + currencyBRL.format(expense.amount_cents / 100)));
+  if (!expenses.length) listItem(expenseList, 'Nenhum gasto neste mês.');
 }
 window.addEventListener('l5-admin-ready', refreshReceipts);
-receiptMonth.addEventListener('change', refreshReceipts);
+receiptMonth.addEventListener('change', () => {
+  paidStudents = null;
+  totalReceived.textContent = countReceived.textContent = '—';
+  expenseList.replaceChildren();
+  expenseTotal.textContent = financeBalance.textContent = '—';
+  paymentForm.elements.reference.value = receiptMonth.value;
+  renderFinanceStudents();
+  refreshReceipts();
+});
 paymentForm.addEventListener('submit', async event => {
   event.preventDefault();
   const values = Object.fromEntries(new FormData(paymentForm));
@@ -288,7 +403,7 @@ paymentForm.addEventListener('submit', async event => {
   }
 });
 setInterval(() => {
-  if (!document.hidden && !shell.hidden && location.hash === '#gestao') refreshReceipts();
+  if (!document.hidden && !shell.hidden && location.hash === '#gestao' && receiptMonth.value) refreshReceipts();
 }, 15000);
 
 const messages = document.querySelector('#messages');
@@ -577,12 +692,16 @@ async function uploadSiteFile(file, remember) {
   return storage.getPublicUrl(path).data.publicUrl;
 }
 
-contentTabs.forEach(button => button.addEventListener('click', () => {
-  kind = button.dataset.kind;
+function selectContentKind(nextKind) {
+  kind = nextKind;
   groupName = undefined;
-  contentTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
+  contentTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.kind === kind)));
   setContentEditing();
   renderSiteEditor();
+}
+const contentRoutes = { player: '#jogadores', training: '#treinos', match: '#jogos' };
+contentTabs.forEach(button => button.addEventListener('click', () => {
+  location.hash = contentRoutes[button.dataset.kind];
 }));
 categoryForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -687,3 +806,5 @@ metaTestButton.addEventListener('click', async () => {
     metaTestButton.disabled = false;
   }
 });
+
+route();
