@@ -435,3 +435,17 @@ main header p { max-width: 52ch; }
   .admin-nav a:not([aria-current]):hover { background: #382a30; }
   .admin-nav a:focus-visible { outline-color: #ff849b; }
 }
+
+.finance-dialog {
+  margin: auto;
+  width: min(calc(100% - 32px), 440px);
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: inherit;
+}
+.finance-dialog-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.finance-dialog-title .close { min-width: 40px; min-height: 40px; border-radius: 50%; }
+.finance-dialog .editor { margin: 12px 0 0; border: 0; padding: 0; }
+#finance-feedback:not(:empty) { margin-top: 8px; color: #17603c; font-weight: 650; }
