@@ -72,7 +72,7 @@ crmPhoto.addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
-const dialog = document.querySelector('dialog');
+const dialog = document.querySelector('#crm-details');
 const approval = document.querySelector('#approval');
 const leadButton = document.querySelector('#make-lead');
 const detailStatus = document.querySelector('#detail-status');
@@ -194,7 +194,7 @@ async function setSession(session) {
   const version = ++accessVersion;
   shell.hidden = true;
   login.hidden = false;
-  if (dialog.open) dialog.close();
+  document.querySelectorAll("dialog[open]").forEach(openDialog => openDialog.close());
   entries = [];
   activeEntry = null;
   render();
@@ -230,7 +230,6 @@ document.querySelector('#register').addEventListener('click', async () => {
   loginStatus.textContent = error ? 'Não foi possível criar o acesso agora.' :
     'Confira o link de confirmação no seu e-mail. Depois volte e entre no painel.';
 });
-document.querySelector('#logout').addEventListener('click', () => db.auth.signOut());
 
 for (const button of filters) button.addEventListener('click', () => {
   filters.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
@@ -264,24 +263,6 @@ approval.addEventListener('submit', async event => {
     window.dispatchEvent(new Event('l5-admin-ready'));
   } finally { submit.disabled = false; }
 });
-const manual = document.querySelector('#manual-lead');
-manual.addEventListener('submit', async event => {
-  event.preventDefault();
-  const status = manual.querySelector('[role=status]');
-  const number = phoneNumber(manual.elements.phone.value);
-  if (!number) { status.textContent = 'Informe o telefone com DDD.'; return; }
-  const button = manual.querySelector('button');
-  button.disabled = true;
-  try {
-    const { error } = await db.from('l5_applications').insert({
-      student_name: manual.elements.student.value.trim(), guardian_phone: number,
-      category: manual.elements.category.value.trim(), status: 'lead',
-    });
-    status.textContent = error ? 'Não foi possível salvar o lead.' : 'Lead cadastrado.';
-    if (!error) { manual.reset(); await refreshApplications(); }
-  } finally { button.disabled = false; }
-});
-
 if (db) db.auth.onAuthStateChange((_event, session) => setTimeout(() => setSession(session), 0));
 
 if (db) setInterval(() => {
