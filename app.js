@@ -8,7 +8,70 @@ const db = window.supabase?.createClient(
 );
 const filters = [...document.querySelectorAll('[data-filter]')];
 const search = document.querySelector('input[type=search]');
-const tbody = document.querySelector('tbody');
+const crmCards = document.querySelector('#crm-cards');
+const crmPhoto = document.querySelector('#crm-photo');
+const photoUrls = new Map();
+const crmPhotoStorage = () => db.storage.from('l5-crm-photos');
+
+function showStudentPhoto(avatar, path) {
+  if (!path) return;
+  const cached = photoUrls.get(path);
+  const pending = cached?.expires > Date.now()
+    ? cached.pending : crmPhotoStorage().createSignedUrl(path, 300);
+  photoUrls.set(path, cached?.pending === pending ? cached : { pending, expires: Date.now() + 240000 });
+  pending.then(({ data, error }) => {
+    if (error || !data?.signedUrl) {
+      if (photoUrls.get(path)?.pending === pending) photoUrls.delete(path);
+      return;
+    }
+    if (!avatar.isConnected) return;
+    const image = new Image();
+    image.alt = '';
+    image.onload = () => avatar.replaceChildren(image);
+    image.src = data.signedUrl;
+  });
+}
+
+crmPhoto.addEventListener('submit', async event => {
+  event.preventDefault();
+  const entry = activeEntry;
+  const { files } = crmPhoto.elements.photo;
+  const file = files[0];
+  const status = crmPhoto.querySelector('[role=status]');
+  if (!entry || !file || file.size > 2097152 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    status.textContent = 'Use uma foto JPG, PNG ou WebP de até 2 MB.';
+    return;
+  }
+  const button = crmPhoto.querySelector('button');
+  button.disabled = true;
+  const path = entry.id + '/' + crypto.randomUUID();
+  const storage = crmPhotoStorage();
+  try {
+    const upload = await storage.upload(path, file, { contentType: file.type });
+    if (upload.error) throw upload.error;
+    const update = db.from('l5_applications').update({ photo_path: path }).eq('id', entry.id);
+    const request = entry.photo_path ? update.eq('photo_path', entry.photo_path) : update.is('photo_path', null);
+    const { data, error } = await request.select('id').maybeSingle();
+    if (error || !data) {
+      await storage.remove([path]);
+      throw error ?? new Error('A foto foi alterada em outro dispositivo.');
+    }
+    if (entry.photo_path) {
+      photoUrls.delete(entry.photo_path);
+      await storage.remove([entry.photo_path]);
+    }
+    entry.photo_path = path;
+    if (activeEntry?.id === entry.id) {
+      crmPhoto.reset();
+      status.textContent = 'Foto salva.';
+    }
+    await refreshApplications();
+  } catch {
+    status.textContent = 'Não foi possível salvar a foto. Tente novamente.';
+  } finally {
+    button.disabled = false;
+  }
+});
 const dialog = document.querySelector('dialog');
 const approval = document.querySelector('#approval');
 const leadButton = document.querySelector('#make-lead');
@@ -55,7 +118,8 @@ function showDetails(entry) {
   approval.elements.paid.value = entry.l5_enrollments?.last_paid_on || '';
   approval.elements.due.value = entry.l5_enrollments?.next_due_on || '';
   detailStatus.textContent = '';
-  render();
+  crmPhoto.reset();
+  crmPhoto.querySelector('[role=status]').textContent = '';
   dialog.showModal();
 }
 
@@ -66,31 +130,40 @@ function render() {
     (filter === 'active' && isActive(entry)) || (filter === 'inactive' && !isActive(entry))) &&
     [entry.student_name, entry.guardian_name, entry.guardian_phone, entry.category]
       .some(value => value?.toLocaleLowerCase('pt-BR').includes(query)));
-  tbody.replaceChildren();
+  const focusedId = crmCards.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
+  const cards = document.createDocumentFragment();
+  let nextFocus;
   for (const entry of matches) {
-    const row = tbody.insertRow();
-    row.classList.toggle('selected', entry.id === activeEntry?.id);
-    const values = [entry.student_name, entry.category, entry.guardian_name || '—',
-      new Date(entry.created_at).toLocaleDateString('pt-BR'), statusLabel(entry)];
-    const labels = ['Jogador', 'Categoria', 'Responsável', 'Recebida em', 'Situação'];
-    values.forEach((value, index) => {
-      const cell = row.insertCell();
-      cell.dataset.label = labels[index];
-      cell.textContent = value;
-    });
-    const cell = row.insertCell();
-    const contact = document.createElement('a');
-    contact.href = whatsappLink(entry.guardian_phone);
-    contact.target = '_blank';
-    contact.rel = 'noopener noreferrer';
-    contact.textContent = entry.guardian_phone;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'details-button';
-    button.textContent = 'Ver';
-    button.addEventListener('click', () => showDetails(entry));
-    cell.append(contact, ' ', button);
+    const row = document.createElement('li');
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'crm-card';
+    card.dataset.id = entry.id;
+    card.setAttribute('aria-haspopup', 'dialog');
+    const avatar = document.createElement('span');
+    avatar.className = 'crm-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = entry.student_name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase();
+    const identity = document.createElement('span');
+    const name = document.createElement('strong');
+    name.textContent = entry.student_name;
+    const category = document.createElement('span');
+    category.className = 'crm-sub';
+    category.textContent = entry.category;
+    identity.append(name, category);
+    const arrow = document.createElement('span');
+    arrow.className = 'crm-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+    card.append(avatar, identity, arrow);
+    card.addEventListener('click', () => showDetails(entry));
+    row.append(card);
+    cards.append(row);
+    showStudentPhoto(avatar, entry.photo_path);
+    if (entry.id === focusedId) nextFocus = card;
   }
+  crmCards.replaceChildren(cards);
+  nextFocus?.focus({ preventScroll: true });
   document.querySelector('#count').textContent = matches.length + ' registro(s)';
   document.querySelector('.empty').hidden = matches.length > 0;
 }
