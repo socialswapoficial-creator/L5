@@ -521,3 +521,5 @@ body:has(#login:not([hidden]))::before {
   .admin-nav a[aria-current] { background: transparent; box-shadow: none; }
   @media (prefers-reduced-motion: reduce) { .admin-nav::after { transition: none; } }
 }
+
+#login .login-crest { display: block; width: 86px; height: 86px; object-fit: contain; margin: 0 auto 2px; }
